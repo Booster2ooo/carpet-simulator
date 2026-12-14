@@ -1,0 +1,12 @@
+{
+  "name": "carpet-simulator-tests",
+  "private": true,
+  "description": "End-to-end rendering tests for the carpet simulator (dev only: not needed to run or host the app).",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

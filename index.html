@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1114">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Carpets">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Carpet simulator</title>
+<style>
+  :root {
+    --bg: #0f1114;
+    --panel: #171a1f;
+    --panel-2: #1d2127;
+    --border: #2a2f37;
+    --text: #e7e9ee;
+    --muted: #9aa3ad;
+    --accent: #7aa2ff;
+    --len: #f5b942;
+    --wid: #2dd4bf;
+    --cyan: #22d3ee;
+    --warn: #fbbf24;
+    --error: #f87171;
+    --sidebar-w: clamp(300px, 27vw, 400px);
+    --stage-h: clamp(220px, 64vw, 56vh);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 { font-size: 15px; margin: 0; font-weight: 650; letter-spacing: 0.01em; }
+  h2 { font-size: 11px; margin: 0 0 8px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  button {
+    font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 10px; cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    touch-action: manipulation; -webkit-user-select: none; user-select: none;
+  }
+  button svg { width: 16px; height: 16px; flex: none; }
+  button:hover:not(:disabled) { border-color: #3b4250; background: #232831; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary { background: #2b4c9b; border-color: #3a5cb0; }
+  button.primary:hover:not(:disabled) { background: #3459b3; }
+  button.active, button.active:hover:not(:disabled) { background: var(--accent); color: #0b1020; border-color: var(--accent); }
+  button.icon { padding: 2px 7px; line-height: 1.2; }
+  input[type="number"], input[type="text"], input[type="url"] {
+    font: inherit; color: var(--text); background: #0f1216; border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px;
+  }
+  input[type="number"] { width: 72px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  input:focus-visible, button:focus-visible, canvas:focus-visible, li:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { color: var(--muted); margin: 6px 0 0; }
+  .small { font-size: 12px; }
+  .warn { color: var(--warn); }
+  .error { color: var(--error); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .row.first { margin-top: 0; }
+  .touch-only { display: none !important; }
+
+  /* ---- sidebar ---- */
+  #sidebar {
+    width: var(--sidebar-w); flex: none; height: 100%; overflow-y: auto; background: var(--panel);
+    border-right: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom);
+  }
+  #sidebar > header { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+  #sidebar > header p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+  .panel { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  #storage-note { color: var(--muted); font-size: 11px; }
+
+  .add-row { margin-bottom: 10px; }
+  #library-empty { margin: 0 0 4px; }
+  #carpet-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .carpet {
+    display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 8px;
+    border: 1px solid transparent; background: var(--panel-2); cursor: pointer;
+  }
+  .carpet:hover { border-color: var(--border); }
+  .carpet.active { border-color: var(--accent); background: #1c2433; }
+  .carpet img { width: 56px; height: 40px; object-fit: contain; border-radius: 4px; background: #111418; flex: none; }
+  .carpet .meta { flex: 1; min-width: 0; }
+  .carpet .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+  .carpet .dims { color: var(--muted); font-size: 12px; }
+  .carpet .del { opacity: 0; background: transparent; border-color: transparent; font-size: 16px; color: var(--muted); }
+  .carpet:hover .del, .carpet.active .del { opacity: 1; }
+  .carpet .del:hover { color: var(--error); }
+
+  /* corner & size editor: lives in the sidebar, or in the large editor dialog */
+  #carpet-name { width: 100%; font-weight: 600; }
+  .picker-wrap { position: relative; }
+  #picker { display: block; width: 100%; background: #0b0d10; touch-action: none; }
+  .picker-expand { position: absolute; top: 8px; right: 8px; background: rgba(23,26,31,0.88); }
+  .size-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .size-row label { display: flex; align-items: center; gap: 6px; }
+  .size-row .len { border-left: 3px solid var(--len); padding-left: 7px; }
+  .size-row .wid { border-left: 3px solid var(--wid); padding-left: 7px; }
+  .preview-wrap { margin-top: 10px; display: flex; justify-content: center; }
+  #preview { display: block; border-radius: 4px; background: #0b0d10; --max-h: 150px; }
+  .legend-len { color: var(--len); font-weight: 600; }
+  .legend-wid { color: var(--wid); font-weight: 600; }
+  .legend-cyan { color: var(--cyan); font-weight: 600; }
+
+  #panel-editor #editor-body { display: flex; flex-direction: column; }
+  #panel-editor .editor-side { display: contents; }
+  #panel-editor #carpet-name { order: -1; margin-bottom: 8px; }
+  #panel-editor #picker { height: 230px; border-radius: 8px; border: 1px solid var(--border); }
+
+  .slider { display: block; margin-top: 10px; }
+  .slider .label { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+  .slider .label span:last-child { color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+  .readout { color: var(--muted); margin: 8px 0 0; }
+  .checks { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+  .checks label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .checks input { accent-color: var(--accent); }
+  .help-keys { color: var(--muted); font-size: 12px; margin: 0; }
+  .help-keys kbd {
+    font: 11px ui-monospace, monospace; background: #0f1216; border: 1px solid var(--border);
+    border-bottom-width: 2px; border-radius: 4px; padding: 0 4px;
+  }
+  #selftest {
+    margin: 0; padding: 12px 16px; font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap;
+    color: #c7d2fe; background: #10131a;
+  }
+
+  /* ---- viewer: the room photo + its toolbar ---- */
+  #viewer { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+  #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #gl { pointer-events: none; }
+  #overlay { touch-action: none; }
+  #toolbar { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; z-index: 6; }
+  #toolbar button { background: rgba(23,26,31,0.88); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #toolbar button.active { background: var(--accent); }
+  #help {
+    position: absolute; left: 12px; bottom: 10px; padding: 5px 9px; border-radius: 7px;
+    background: rgba(15,17,20,0.78); color: var(--muted); font-size: 12px; pointer-events: none;
+  }
+  #drop-hint {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 40;
+    background: rgba(20,40,90,0.45); border: 3px dashed var(--accent); font-size: 22px; font-weight: 600;
+    pointer-events: none;
+  }
+  #drop-hint[hidden] { display: none; }
+  #loading {
+    position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center;
+    justify-content: center; background: var(--bg); z-index: 5; text-align: center; padding: 30px;
+  }
+  #loading[hidden] { display: none; }
+  #loading.error .spinner { display: none; }
+  #loading.error p { color: var(--error); font-size: 15px; max-width: 560px; }
+  .spinner {
+    width: 34px; height: 34px; border-radius: 50%; border: 3px solid #2a2f37; border-top-color: var(--accent);
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toasts {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+    gap: 6px; z-index: 10; width: max-content; max-width: calc(100% - 24px); pointer-events: none;
+  }
+  .toast {
+    padding: 8px 12px; border-radius: 8px; background: #1f2530; border: 1px solid var(--border);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.35); transition: opacity 0.4s;
+  }
+  .toast.warn { border-color: #6b5315; }
+  .toast.error { border-color: #7f1d1d; }
+  .toast.hide { opacity: 0; }
+
+  /* full-screen room view */
+  body.stage-full #viewer {
+    position: fixed; inset: 0; z-index: 25; height: auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  body.stage-full { overflow: hidden; }
+
+  /* ---- large editor dialog ---- */
+  #editor-modal {
+    position: fixed; inset: 0; z-index: 30; display: flex; padding: 20px;
+    background: rgba(5,7,10,0.72);
+  }
+  #editor-modal[hidden] { display: none; }
+  .modal-card {
+    flex: 1; min-width: 0; max-width: 1700px; margin: 0 auto; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .modal-head {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head h2 { margin: 0; }
+  .modal-head .grow { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #editor-slot { flex: 1; min-height: 0; display: flex; }
+  #editor-slot #editor-body { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; }
+  #editor-slot .picker-wrap { min-height: 0; min-width: 0; }
+  #editor-slot #picker { height: 100%; }
+  #editor-slot .picker-expand { display: none; }
+  #editor-slot .editor-side { padding: 14px 16px; overflow-y: auto; border-left: 1px solid var(--border); }
+  #editor-slot #carpet-name { margin-bottom: 4px; }
+  #editor-slot #preview { --max-h: 230px; }
+  body.modal-open { overflow: hidden; }
+
+  /* ---- "from a web address" dialog ---- */
+  #url-dialog {
+    width: min(540px, calc(100vw - 24px)); padding: 0; color: var(--text); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  #url-dialog::backdrop { background: rgba(5,7,10,0.72); }
+  #url-form { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  #url-form h2 { margin: 0; }
+  #url-title:focus { outline: none; } /* focused on open so phones keep the keyboard down */
+  #in-url { width: 100%; }
+  #url-form .hint { margin: 0; }
+  #url-status:empty { display: none; }
+  #url-status.busy { color: var(--accent); }
+  #url-form .row { margin-top: 2px; }
+  #url-form .grow { flex: 1; }
+  @media (max-width: 760px) { #url-dialog { margin: max(12px, env(safe-area-inset-top)) auto auto; } }
+
+  /* ---- touch screens: bigger targets, 16px inputs (no zoom-on-focus on iOS) ---- */
+  @media (pointer: coarse) {
+    span.touch-only { display: inline !important; }
+    button.touch-only { display: inline-flex !important; }
+    .no-touch { display: none !important; }
+    button { min-height: 40px; padding: 8px 12px; }
+    button.icon { min-width: 40px; }
+    input[type="number"], input[type="text"], input[type="url"] { font-size: 16px; min-height: 40px; }
+    input[type="number"] { width: 84px; }
+    input[type="range"] { height: 32px; }
+    .checks { gap: 2px; }
+    .checks label { min-height: 38px; }
+    .carpet { padding: 8px; }
+    .carpet .del { opacity: 1; min-width: 40px; }
+    #panel-editor #picker { touch-action: pan-y; }
+  }
+  @media (hover: none) {
+    .carpet .del { opacity: 1; }
+  }
+
+  /* ---- stacked layout: phones and tablets held upright, narrow windows ---- */
+  @media (max-width: 760px), (orientation: portrait) and (max-width: 1100px) {
+    html, body { height: auto; min-height: 100%; }
+    body { flex-direction: column; overflow: visible; }
+    #viewer { order: -1; position: sticky; top: 0; z-index: 8; height: auto; flex: none; border-bottom: 1px solid var(--border); }
+    #stage { flex: none; height: var(--stage-h); }
+    #toolbar {
+      position: static; justify-content: center; gap: 6px; padding: 6px 8px; background: var(--panel);
+      border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none;
+    }
+    #toolbar button { background: var(--panel-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+    #toolbar button.active { background: var(--accent); }
+    #help { display: none; }
+    #toasts { top: 8px; }
+    #sidebar { width: 100%; height: auto; overflow: visible; border-right: 0; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    #sidebar > header { padding: 10px 14px 8px; }
+    #sidebar > header p { display: none; }
+    .panel { padding: 12px 14px; }
+    body.stage-full #stage { flex: 1; height: auto; }
+    body.stage-full #toolbar { border-top: 1px solid var(--border); }
+
+    #editor-modal { padding: 0; }
+    .modal-card { border-radius: 0; border: 0; height: 100%; max-width: none; }
+    .modal-head { padding: calc(8px + env(safe-area-inset-top)) 10px 8px 14px; }
+    #editor-slot #editor-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    #editor-slot .editor-side {
+      border-left: 0; border-top: 1px solid var(--border); max-height: 44vh; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    }
+    #editor-slot .editor-help, #editor-slot .preview-caption { display: none; }
+    #editor-slot #preview { --max-h: 84px; }
+    #editor-slot .preview-wrap { margin-top: 8px; }
+  }
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <header>
+    <h1>Carpet simulator</h1>
+    <p>Try carpets in the living room before buying them.</p>
+  </header>
+
+  <section class="panel" id="panel-library">
+    <div class="panel-head"><h2>Carpets</h2><span id="storage-note"></span></div>
+    <div class="row first add-row">
+      <button id="btn-camera" class="primary touch-only">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="9" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+        Take a photo</button>
+      <button id="btn-add" class="primary" title="Add a carpet photo from this device">Choose photo…</button>
+      <button id="btn-url" title="Add a carpet picture from a web address (a shop's website, for example)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.4-2.4a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        From a web address…</button>
+      <button id="btn-grid" title="A synthetic carpet with a 10 cm grid, to check perspective and orientation">Add test grid</button>
+      <input type="file" id="file-input" accept="image/*" multiple hidden>
+      <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
+    </div>
+    <p id="library-empty" class="hint">No carpet yet. Take a photo of one, choose a photo, or give the web address of a carpet picture<span class="no-touch">. You can also drop an image anywhere on the page, or paste an image or its address (Ctrl+V)</span>.</p>
+    <ul id="carpet-list"></ul>
+  </section>
+
+  <section class="panel" id="panel-editor" hidden>
+    <h2>Corners &amp; size</h2>
+    <div id="editor-body">
+      <div class="picker-wrap">
+        <canvas id="picker" tabindex="0" aria-label="Carpet corner picker"></canvas>
+        <button id="btn-editor-open" class="picker-expand" title="Open the large editor">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Enlarge</button>
+      </div>
+      <div class="editor-side">
+        <input id="carpet-name" type="text" spellcheck="false" autocomplete="off" aria-label="Carpet name" placeholder="Name">
+        <p class="hint small editor-help">Drag the 4 handles onto the carpet's corners; a magnifier shows the corner while you drag.
+          <span class="no-touch">Scroll to zoom, double-click to zoom in or out; arrow keys nudge the selected handle.</span>
+          <span class="touch-only">Pinch to zoom, double-tap to zoom in or out.</span>
+          <span class="legend-len">L</span> edges = length, <span class="legend-wid">W</span> edges = width.</p>
+        <div class="size-row">
+          <label class="len">Length <input id="in-length" type="number" min="1" max="600" step="0.5" inputmode="decimal" enterkeyhint="next"> cm</label>
+          <button id="btn-swap" class="icon" title="Swap length and width">⇄</button>
+          <label class="wid">Width <input id="in-width" type="number" min="1" max="600" step="0.5" inputmode="decimal" enterkeyhint="done"> cm</label>
+        </div>
+        <p id="size-error" class="hint error"></p>
+        <p id="size-note" class="hint warn" hidden></p>
+        <p id="size-hint" class="hint warn" hidden>Placeholder size, based on the photo's proportions: enter the carpet's real size.</p>
+        <div class="row">
+          <button id="btn-reset-corners">Reset corners</button>
+          <span id="picker-warning" class="warn"></span>
+        </div>
+        <div class="preview-wrap"><canvas id="preview" aria-label="Rectified carpet preview"></canvas></div>
+        <p class="hint small preview-caption">The carpet as the simulator lays it down: <span class="legend-len">length</span> horizontal, <span class="legend-wid">width</span> vertical.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-placement" hidden>
+    <h2>Placement</h2>
+    <div class="row first">
+      <button id="btn-rotate" title="Rotate the carpet by a quarter turn (R)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.5A5.4 5.4 0 1 1 11.6 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 1.4v3.2H9.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Rotate 90°</button>
+      <span id="orientation" class="hint" style="margin:0"></span>
+    </div>
+    <label class="slider">
+      <span class="label"><span>Along the cyan line</span><span id="offset-value"></span></span>
+      <input id="in-offset" type="range" min="0" max="0" step="0.5" value="0">
+    </label>
+    <label class="slider">
+      <span class="label"><span>Away from the cyan line</span><span id="gap-value"></span></span>
+      <input id="in-gap" type="range" min="0" max="0" step="0.5" value="0">
+    </label>
+    <div class="row">
+      <button id="btn-center">Center along the line</button>
+      <button id="btn-to-line">Back against the line</button>
+    </div>
+    <p class="hint small">Or drag the carpet in the photo: it snaps to the <span class="legend-cyan">cyan line</span> and to the center.</p>
+    <p id="gaps" class="readout"></p>
+  </section>
+
+  <section class="panel" id="panel-view">
+    <h2>View</h2>
+    <label class="slider">
+      <span class="label"><span>Room lighting on the carpet</span><span id="light-value"></span></span>
+      <input id="in-light" type="range" min="0" max="1" step="0.05">
+    </label>
+    <p class="hint small" style="margin-top:2px">Adds the room's shadows to the carpet. 0% shows it exactly as photographed.</p>
+    <label class="slider">
+      <span class="label"><span>Carpet brightness</span><span id="exposure-value"></span></span>
+      <input id="in-exposure" type="range" min="0.5" max="1.5" step="0.01">
+    </label>
+    <label class="slider">
+      <span class="label"><span>Edge shadow on the floor</span><span id="shadow-value"></span></span>
+      <input id="in-shadow" type="range" min="0" max="1" step="0.05">
+    </label>
+    <p class="hint small" style="margin-top:2px">A thin shadow on the floor along the carpet's edges, like the one a real carpet's thickness casts. 0% turns it off.</p>
+    <div class="checks">
+      <label><input type="checkbox" id="in-show-area"> Show the 240 × 240 cm area and the cyan line</label>
+      <label><input type="checkbox" id="in-show-outline"> Show the carpet outline and measurements</label>
+      <label><input type="checkbox" id="in-xray"> X-ray: show the carpet under the furniture</label>
+    </div>
+    <div class="row">
+      <button id="btn-share" hidden>Share image…</button>
+      <button id="btn-download">Download image</button>
+      <button id="btn-reset-view" title="Reset room lighting, brightness and edge shadow">Reset</button>
+    </div>
+  </section>
+
+  <section class="panel no-touch">
+    <p class="help-keys">
+      <kbd>Wheel</kbd> zoom · <kbd>Drag</kbd> move the carpet or pan · <kbd>Double-click</kbd> photo / area<br>
+      <kbd>Space</kbd> compare · <kbd>R</kbd> rotate · <kbd>G</kbd> lines · <kbd>X</kbd> full screen · <kbd>F</kbd> fit · <kbd>A</kbd> area<br>
+      <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> move the carpet 1 cm that way (<kbd>Shift</kbd> 10 cm)
+    </p>
+  </section>
+  <pre id="selftest" hidden></pre>
+</aside>
+
+<div id="viewer">
+  <main id="stage">
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="help" class="no-touch">Drag the carpet to move it · wheel to zoom · hold Space to compare</div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="loading"><div class="spinner"></div><p id="loading-text">Loading…</p></div>
+  </main>
+  <div id="toolbar">
+    <button id="btn-rotate-stage" title="Rotate the carpet by a quarter turn (R)" aria-label="Rotate 90°">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.5A5.4 5.4 0 1 1 11.6 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.4 1.4v3.2H9.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="btn-lines" title="Show or hide the guide lines and measurements (G)">Lines</button>
+    <button id="btn-compare" title="Hold to see the room without the carpet (or hold Space)">Compare</button>
+    <button id="btn-focus" title="Zoom to the carpet area (A)">Area</button>
+    <button id="btn-fit" title="Fit the whole photo (F)">Fit</button>
+    <button id="btn-expand" title="Full screen (X)" aria-label="Full screen">
+      <svg class="ic-expand" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</div>
+
+<div id="editor-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+    <header class="modal-head">
+      <h2 id="editor-title">Corners &amp; size</h2>
+      <span class="grow" id="editor-subtitle"></span>
+      <button id="btn-editor-done" class="primary">Done</button>
+    </header>
+    <div id="editor-slot"></div>
+  </div>
+</div>
+<dialog id="url-dialog" aria-labelledby="url-title">
+  <form id="url-form" novalidate>
+    <h2 id="url-title" tabindex="-1" autofocus>Carpet picture from the web</h2>
+    <input id="in-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+      enterkeyhint="go" placeholder="https://…/carpet.jpg" aria-label="Address of the carpet picture">
+    <p class="hint small">Use the address of the picture itself, not of the page.
+      <span class="no-touch">Right-click the carpet picture, then <b>Copy image address</b> (or <b>Copy image link</b>). Copying the image itself works too: paste it here.</span>
+      <span class="touch-only">Long-press the carpet picture, then <b>Copy</b> (or <b>Copy image</b> / <b>Copy image address</b>), and tap <b>Paste</b>.</span></p>
+    <p id="url-status" class="hint" role="status" aria-live="polite"></p>
+    <div class="row">
+      <button type="button" id="btn-url-paste" hidden>Paste</button>
+      <span class="grow"></span>
+      <button type="button" id="btn-url-cancel">Cancel</button>
+      <button type="submit" id="btn-url-load" class="primary">Add</button>
+    </div>
+    <p class="hint small">If the website doesn't let other sites read its pictures, the picture is fetched through <b>wsrv.nl</b>, a free image proxy (it sees the picture's address).</p>
+  </form>
+</dialog>
+<div id="drop-hint" hidden>Drop the carpet photo to add it</div>
+
+<!-- Plain (non-module) scripts so the page also works when opened straight from disk (file://). -->
+<script src="assets.js" defer></script>
+<script src="js/geometry.js" defer></script>
+<script src="js/room.js" defer></script>
+<script src="js/renderer.js" defer></script>
+<script src="js/picker.js" defer></script>
+<script src="js/library.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>
